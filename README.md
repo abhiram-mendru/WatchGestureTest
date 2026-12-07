@@ -11,15 +11,107 @@ Both apps use the application ID `com.abroom.gesturetest`. The Wearable Data Lay
 
 The names assume the watch is on your **left wrist** with the buttons toward your hand. The phone log also shows the raw axis and sign, so you can rename gestures if your setup differs.
 
+### Motion (gyroscope)
+
 | Gesture | Movement | Gyro axis |
 |---|---|---|
 | `TWIST_PALM_UP` / `TWIST_PALM_DOWN` | Rotate your forearm, like turning a doorknob | X |
 | `FLICK_UP` / `FLICK_DOWN` | Quickly raise or lower your hand, pivoting at the elbow | Y |
 | `SWIPE_LEFT` / `SWIPE_RIGHT` | Quickly sweep your forearm sideways | Z |
-| `SHAKE` | Rapid back-and-forth on any axis. **Closes the app** (after sending to the phone) | — |
+| `DOUBLE_<gesture>` | The same gesture twice in a row without pausing (e.g. `DOUBLE_TWIST_PALM_UP`) | any |
+| `CIRCLE_CW` / `CIRCLE_CCW` | Trace one circle in the air with your hand, pivoting at the elbow (like stirring a big pot). About ¾ of a circle or more | Y + Z |
+| `SHAKE` | Rapid back-and-forth for **about half a second or more**. **Closes the app** | any |
 | `UNCLEAR` | Two axes moved about equally (a diagonal movement) | — |
 
-Each gesture takes about 0.4 s to recognize, followed by a 0.5 s pause so the return movement isn't counted. You can tune the thresholds at the top of `wear/.../GestureDetector.kt` (`TRIGGER`, `DOMINANCE`, and so on). The phone log shows each event's `peak` and `ratio` to help with tuning.
+Each movement is split into "strokes" (bursts of fast rotation in one direction). A gesture ends once the watch has been still for about 0.2 s. Two out-strokes make a double; 5+ quick back-and-forth strokes make a shake. A short, quick shake (about 4 strokes) reads as a double instead, so shake a little longer to exit. Thresholds are at the top of `wear/.../GestureDetector.kt`. The phone log shows each event's `peak`, `ratio` and `strokes` to help with tuning.
+
+Which circle direction is "CW" depends on how you look at it. If the names feel backwards, swap them in `GestureDetector.kt` (search for `CIRCLE_CCW`).
+
+### Punch / pull (linear accelerometer)
+
+> **Currently disabled.** Set `PUNCH_ENABLED = true` in `wear/.../MainActivity.kt` to turn it back on.
+
+| Gesture | Movement |
+|---|---|
+| `PUNCH` | Thrust your arm straight forward (toward your hand), with a sharp stop |
+| `PULL` | Yank your arm straight back toward you |
+
+These need a quick, mostly straight movement along the forearm with little rotation, so they don't trigger on flicks, swipes or shakes. Twist/flick/swipe detections within 0.6 s after a punch or pull are ignored. Tuning is in `wear/.../PunchDetector.kt` (`TRIGGER`, `DOMINANCE`, `MAX_ROTATION_RAD_S`). The phone log shows the peak in m/s².
+
+### Poses (gravity sensor)
+
+| Pose | Hold for ~0.7 s, fairly still |
+|---|---|
+| `POSE_PALM_UP` | Turn your palm up (watch face down) |
+| `POSE_ARM_RAISED` | Point your hand straight up (forearm vertical) |
+
+Each pose fires once and re-arms when you leave it. Turning your palm up quickly can also log a `TWIST_PALM_UP` first; that's expected.
+
+### Dimmer (0–100 level)
+
+- **Dimmer mode is on while your arm is raised:** point your hand straight up and hold for ~0.7 s (`POSE_ARM_RAISED`). Dimmer mode turns on (two strong pulses). Lower your arm past ~45° from vertical and it turns off (one long pulse). The **Dim** chip toggles it manually too. The phone gets `DIMMER_ON` / `DIMMER_OFF`. (`DOUBLE_FLICK` is now just a normal gesture.)
+- **While dimmer mode is on:** roll your wrist like turning a knob (with the arm up, that's turning your hand around the forearm). About 90° of roll covers 0→100, relative to where your wrist was when it turned on. The roll is measured with the gyroscope, so it works with the arm vertical. Twists and palm-up are ignored in this mode.
+- **Touch bezel:** adjusts the level any time (2% per step, one step per 20 rotary pixels). On Galaxy Watch6 (non-Classic), the touch bezel has to be on in watch **Settings → Display → Touch bezel**.
+- A strong short buzz plays each time the level crosses a 10% mark. Dimmer on is two strong pulses, off is one long pulse. The level is sent on `/dimmer` at most 10× per second, and the phone shows it as a bar.
+- If tilt or the bezel goes the "wrong" way, flip `TILT_DIRECTION` / `BEZEL_DIRECTION` in `wear/.../TiltDimmer.kt`. If the bezel feels too fast or slow, change `BEZEL_PX_PER_STEP`.
+
+### Lift (palm-up) level — a second, separate 0–100 level
+
+- **Start:** turn your palm up (watch face down) with your forearm roughly level and hold still for ~0.7 s (`POSE_PALM_UP`). Lift mode turns on (three strong pulses). The phone gets `LIFT_ON`.
+- **Adjust:** raise or lower your hand. About 30 cm of hand height change covers 0→100, relative to where your hand was when lift mode started. The watch buzzes at the same steps as the dimmer (`TICK_EVERY_PERCENT`).
+- **End:** turn your palm away from facing up (more than ~50°, for 0.3 s). That's one long pulse, and the phone gets `LIFT_OFF`. Raising or lowering your hand alone never ends it.
+- While lift mode is on, flick gestures and other poses are ignored. Turning on dimmer mode ends lift mode.
+- **How height is measured (gyroscope + accelerometer fused):**
+  1. *Tilt:* a complementary filter. The gyroscope turns a running "gravity direction" estimate (fast, smooth), and the accelerometer slowly corrects it whenever it reads ~1 g (so it never drifts).
+  2. *Elbow pivot:* wrist height = forearm length (30 cm, `FOREARM_LENGTH_M`) × sin(forearm angle).
+  3. *Extra up/down movement* (e.g. lifting from the shoulder without tilting the forearm): accelerometer minus gravity, along "up", integrated during each movement. Speed resets to zero whenever the hand holds still, so drift can't build up. Only the part not already explained by the elbow pivot is added.
+  In simulation at 50 Hz this tracked elbow lifts to <0.5 cm, straight lifts to ~1.5 cm (on 15 cm), and stayed flat while holding still. Straight-line movement gets noisier if the accelerometer is noisier than expected. If it wanders, set `USE_TRANSLATION = false` to use the forearm angle only.
+- Sent on `/dimmer` with `channel: "lift"`; the phone shows it as a second bar. Tuning is in `wear/.../LiftDimmer.kt` (`FULL_RANGE_CM`, `DIRECTION`, `FOREARM_LENGTH_M`, `USE_TRANSLATION`, `EXIT_ROLL_DEG`).
+
+## LIFX bulb selection (circles)
+
+The phone controls LIFX bulbs through the LIFX cloud API.
+
+- **Setup:** put your token from cloud.lifx.com → Settings → Personal access tokens in `local.properties` as `lifx.token=...`. That file is git-ignored. Then sync Gradle and run **mobile**. Changing the token needs a rebuild.
+- **Circle CW** selects the **next** bulb, **circle CCW** the **previous** one (online bulbs only, sorted by group then name, wrapping around).
+- The selected bulb turns **green at its own brightness**, and turns on if it was off. Moving away puts it back exactly as it was (power, color/white, brightness).
+- **Release** (the selected bulb goes back to normal): shake to close the watch app, **30 s** with no circles, or the **Release** button on the phone.
+- The watch shows the selected bulb (e.g. "💡 Desk lamp (2/4)"). The phone has **◀ Prev / Next ▶ / Release / Refresh** buttons for testing without gestures.
+- Each step uses 3 LIFX requests (restore, read, set green); the limit is 120 per minute. Saved bulb states are stored on the phone, so a bulb can't get stuck green if Android closes the app; anything left over is restored on the next action or app start.
+
+## Recording mode (training data)
+
+Tap **Rec** on the watch's main screen. Gesture detection pauses while the recorder is open.
+
+1. Tap the **label chip** to choose what you're recording: `pinch`, `double_pinch`, `fist`, `tap`, or `none` (normal movement, for negative examples).
+2. **Cues on/off.** With cues on, the watch buzzes every 3–5 s (random) after a 2 s lead-in. Do the gesture right after each buzz. Each buzz is logged as `CUE_<label>`.
+3. Tap **Start**. The screen turns red while recording, and recording stops automatically after **30 s**. Tap anywhere on the screen (not a chip) to log a `MARK`, for example right as you pinch. **Stop** ends early, **Back** returns to gestures.
+4. Pull the files to the laptop (from the project folder):
+   ```powershell
+   .\pull-recordings.ps1          # finds the watch automatically, saves to .\recordings
+   .\pull-recordings.ps1 -Clear   # same, then deletes them from the watch
+   ```
+
+Each session saves `session_<date>_<time>_<label>.csv` plus a `.json` summary (sample counts, average rates, PPG status, cue/mark counts). The CSV is long-format:
+
+| column | acc / gyro | ppg | event |
+|---|---|---|---|
+| `t_ns` | sensor timestamp | when the app received it | when it happened |
+| `stream` | `acc` (m/s², incl. gravity) / `gyro` (rad/s) | `ppg` | `event` |
+| `v1, v2, v3` | x, y, z | green value, status (0 = ok), SDK time in ms | — |
+| `note` | — | `batch=<n>` (1 = arrived in real time) | `START`, `STOP`, `CUE_<label>`, `MARK`, `PPG_STATUS:<text>` |
+
+All `t_ns` values use the same clock, so streams line up directly. Motion sensors run at the fastest rate the watch allows (shown live on screen). The cue buzz itself shows up in the accelerometer for about 50 ms after each `CUE`, so mask that out when labeling.
+
+### Adding PPG (optical) data
+
+Without extra setup, the app records motion only (the screen shows `ppg … no SDK`). To add raw green PPG:
+
+1. Download the **Samsung Health Sensor SDK** from developer.samsung.com/health/sensor (needs a Samsung account). Put `samsung-health-sensor-api-<version>.aar` into **`wear/libs/`** and **Sync Gradle**. The build automatically switches from the stub to the real PPG code. The `.aar` is git-ignored, since it's Samsung's file to distribute.
+2. On the watch, turn on the **Health Platform developer mode**: find **Health Platform** (Settings → Apps), tap it about 10 times until **[Dev mode]** appears. This allows testing without Samsung partner approval.
+3. Run **wear** again, open the recorder, and tap **Start**. Allow the **body sensors** permission when asked.
+
+The app prefers **on-demand PPG (100 Hz, delivered in real time)**, which Samsung says is meant for ~30 s foreground sessions (hence the 30 s limit), and falls back to continuous PPG (25 Hz). Check `ppgMaxBatch` in the `.json`: `1` means real time, while larger numbers mean readings arrived in batches. If the screen shows `error: SDK_POLICY_ERROR`, developer mode isn't on. `PERMISSION_ERROR` means the body-sensors permission was denied. If the build fails with missing classes after adding the `.aar`, send the error over (the SDK may need an extra library).
 
 ## Setup (one time)
 
@@ -45,6 +137,10 @@ Logcat on the phone also shows each event under the tag `GestureTest`.
 - **Too many false triggers:** raise `TRIGGER` (for example to 4.0).
 - **Gestures are missed:** lower `TRIGGER` (for example to 2.5).
 - **Too many UNCLEAR results:** lower `DOMINANCE` (for example to 1.25).
+- **Doubles detected as singles:** do the two movements without pausing in between, or raise `QUIET_NS`.
+- **Circles not detected:** make the circle bigger or smoother (from the elbow, not just the wrist), or lower `CIRCLE_MIN_TURN_DEG`.
+- **Punch/pull missed:** punch harder, or lower `TRIGGER` in `PunchDetector.kt` (for example to 10). **Triggering by accident:** raise it.
+- **Shake not closing the app:** shake a bit longer, or lower `SHAKE_MIN_STROKES` to 4. That makes quick doubles more likely to read as shakes.
 
 ## Next step
 

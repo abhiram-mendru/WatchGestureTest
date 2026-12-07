@@ -7,6 +7,13 @@
         android:required="true" />
 
     <uses-permission android:name="android.permission.VIBRATE" />
+    <!-- Recording mode: raw PPG via Samsung Health Sensor SDK, and fast motion sensors. -->
+    <uses-permission android:name="android.permission.BODY_SENSORS" />
+    <uses-permission android:name="android.permission.HIGH_SAMPLING_RATE_SENSORS" />
+
+    <queries>
+        <package android:name="com.samsung.android.service.health.tracking" />
+    </queries>
 
     <application
         android:allowBackup="true"

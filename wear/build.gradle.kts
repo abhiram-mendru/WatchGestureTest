@@ -4,6 +4,12 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+// Optional: Samsung Health Sensor SDK for raw PPG in recording mode.
+// Put samsung-health-sensor-api-<version>.aar in wear/libs/ and sync Gradle; without it the
+// project still builds and records motion sensors only. See README > Recording mode.
+val samsungHealthAar: File? = file("libs").listFiles()
+    ?.firstOrNull { it.name.startsWith("samsung-health-sensor") && it.extension == "aar" }
+
 android {
     namespace = "com.abroom.gesturetest.wear"
     compileSdk = 35
@@ -33,6 +39,12 @@ android {
     buildFeatures {
         compose = true
     }
+    sourceSets {
+        getByName("main") {
+            // Real PPG code only when the SDK is present; otherwise a stub.
+            java.srcDir(if (samsungHealthAar != null) "src/ppg/java" else "src/noppg/java")
+        }
+    }
 }
 
 dependencies {
@@ -49,4 +61,6 @@ dependencies {
 
     implementation("com.google.android.gms:play-services-wearable:19.0.0")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-play-services:1.9.0")
+
+    if (samsungHealthAar != null) implementation(files(samsungHealthAar))
 }

@@ -6,3 +6,8 @@ local.properties
 .DS_Store
 captures/
 .kotlin/
+
+# Sensor recordings pulled from the watch
+recordings/
+# Samsung SDK binary (download it yourself; see README)
+wear/libs/*.aar

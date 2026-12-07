@@ -1,6 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!-- LIFX cloud API -->
+    <uses-permission android:name="android.permission.INTERNET" />
+
     <application
         android:allowBackup="true"
         android:label="Gesture Test"
@@ -15,7 +18,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Woken by Google Play services whenever the watch sends a message on /gesture. -->
+        <!-- Woken by Google Play services whenever the watch sends a message on /gesture or /dimmer. -->
         <service
             android:name=".GestureListenerService"
             android:exported="true">
@@ -24,6 +27,10 @@
                 <data
                     android:host="*"
                     android:pathPrefix="/gesture"
+                    android:scheme="wear" />
+                <data
+                    android:host="*"
+                    android:pathPrefix="/dimmer"
                     android:scheme="wear" />
             </intent-filter>
         </service>
