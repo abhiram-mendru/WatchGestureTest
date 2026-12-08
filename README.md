@@ -47,26 +47,46 @@ These need a quick, mostly straight movement along the forearm with little rotat
 
 Each pose fires once and re-arms when you leave it. Turning your palm up quickly can also log a `TWIST_PALM_UP` first; that's expected.
 
-### Dimmer (0–100 level)
+### Battery
 
-- **Dimmer mode is on while your arm is raised:** point your hand straight up and hold for ~0.7 s (`POSE_ARM_RAISED`). Dimmer mode turns on (two strong pulses). Lower your arm past ~45° from vertical and it turns off (one long pulse). The **Dim** chip toggles it manually too. The phone gets `DIMMER_ON` / `DIMMER_OFF`. (`DOUBLE_FLICK` is now just a normal gesture.)
-- **While dimmer mode is on:** roll your wrist like turning a knob (with the arm up, that's turning your hand around the forearm). About 90° of roll covers 0→100, relative to where your wrist was when it turned on. The roll is measured with the gyroscope, so it works with the arm vertical. Twists and palm-up are ignored in this mode.
+- **Screen:** the app no longer forces the screen on. After the normal screen timeout the watch switches to a dim, mostly-black **ambient** screen and keeps detecting gestures (a partial wake lock keeps the CPU running). Tap the screen or raise your wrist to wake it. This needs **Always On Display** turned on in the watch settings; without it the screen turns off and detection pauses until you wake the watch.
+- **Auto-exit:** the app closes itself after **1 minute** with no gestures, poses, mode changes, bezel turns or button taps (`APP_IDLE_EXIT_MS`). It never closes while roller/lift mode is on or the recorder is open. You feel one soft medium pulse when it closes.
+- **Level sender:** the 10×/s loop that streams levels to the phone only runs while roller or lift mode is on (or a level change still needs sending).
+
+### Vibration patterns
+
+Single flicks, swipes and twists are ignored in every mode (for now); only doubles register.
+
+| Event | Vibration |
+|---|---|
+| Double flick, double swipe | two shorter pulses (25 ms each, strength 200) |
+| Roller / lift mode on | medium pulse (100 ms, 200) + extra-short pulse (15 ms, 150) |
+| Roller / lift mode auto end (held still 1.5 s) | one medium pulse (100 ms, 150); the selected bulb(s) also dip to 70% of their brightness for a moment (`MODE_AUTO_END`) |
+| Roller / lift mode ended by leaving the pose | one long pulse (140 ms, 200) |
+
+Durations are constants at the top of the watch `MainActivity.kt` (`SHORT_MS`, `SHORTER_MS`, `MEDIUM_MS`, `EXTRA_SHORT_MS`, `SOFT_AMPLITUDE`).
+
+### Roller (0–100 level)
+
+- **Roller mode is on while your arm is raised:** point your hand straight up and hold for ~0.7 s (`POSE_ARM_RAISED`). Roller mode turns on (a medium pulse, then an extra-short softer one). Lower your arm past ~45° from vertical and it turns off (one long pulse). It also turns off if you hold your wrist still (no roll or bezel) for 1.5 s; lower and raise your arm to start it again. The **Roller** chip toggles it manually too. The phone gets `ROLLER_ON` / `ROLLER_OFF`. (`DOUBLE_FLICK` is now just a normal gesture.)
+- **While roller mode is on:** roll your wrist like turning a knob (with the arm up, that's turning your hand around the forearm). About 90° of roll covers 0→100, starting from the current level. Rolling past 0 or 100 is forgotten, so rolling back responds right away (the same goes for warmth in white mode). The roll is measured with the gyroscope, so it works with the arm vertical. Flicks, twists, swipes and palm-up are ignored in this mode.
 - **Touch bezel:** adjusts the level any time (2% per step, one step per 20 rotary pixels). On Galaxy Watch6 (non-Classic), the touch bezel has to be on in watch **Settings → Display → Touch bezel**.
-- A strong short buzz plays each time the level crosses a 10% mark. Dimmer on is two strong pulses, off is one long pulse. The level is sent on `/dimmer` at most 10× per second, and the phone shows it as a bar.
-- If tilt or the bezel goes the "wrong" way, flip `TILT_DIRECTION` / `BEZEL_DIRECTION` in `wear/.../TiltDimmer.kt`. If the bezel feels too fast or slow, change `BEZEL_PX_PER_STEP`.
+- While rolling, a gentle tick plays every 5° of roll (`ROLL_TICK_DEG` in `Roller.kt`), but only when the roll will actually change something: no ticks when rolling further past a limit (warmest/coolest white on a selected bulb, which the phone reports to the watch, or 0/100% with no bulb selected). Color mode always ticks since hue wraps around. Bezel steps still buzz every `TICK_EVERY_PERCENT` (currently 2%). Roller on is two strong pulses, off is one long pulse. The level is sent on `/levels` at most 10× per second, and the phone shows it as a bar.
+- If the roll or the bezel goes the "wrong" way, flip `ROLL_DIRECTION` / `BEZEL_DIRECTION` in `wear/.../Roller.kt`. If the bezel feels too fast or slow, change `BEZEL_PX_PER_STEP`.
 
 ### Lift (palm-up) level — a second, separate 0–100 level
 
-- **Start:** turn your palm up (watch face down) with your forearm roughly level and hold still for ~0.7 s (`POSE_PALM_UP`). Lift mode turns on (three strong pulses). The phone gets `LIFT_ON`.
-- **Adjust:** raise or lower your hand. About 30 cm of hand height change covers 0→100, relative to where your hand was when lift mode started. The watch buzzes at the same steps as the dimmer (`TICK_EVERY_PERCENT`).
-- **End:** turn your palm away from facing up (more than ~50°, for 0.3 s). That's one long pulse, and the phone gets `LIFT_OFF`. Raising or lowering your hand alone never ends it.
-- While lift mode is on, flick gestures and other poses are ignored. Turning on dimmer mode ends lift mode.
+- **Start:** turn your palm up (watch face down) with your forearm roughly level and hold still for ~0.7 s (`POSE_PALM_UP`). Lift mode turns on (a medium pulse, then an extra-short softer one). The phone gets `LIFT_ON`.
+- **Adjust:** raise or lower your hand. About 30 cm of hand height change covers 0→100, starting from the current level. Moving past 0 or 100 is forgotten, so if you keep lifting at 100% and then lower your hand a little, the level drops right away. The watch buzzes at the same steps as the roller (`TICK_EVERY_PERCENT`).
+- **End:** turn your palm away from facing up (more than ~50°, for 0.3 s). That's one long pulse, and the phone gets `LIFT_OFF`. Holding still for 1.5 s also ends it (one softer medium pulse).
+- Holding your hand still for 1.5 s (under ~0.6 cm of movement) ends lift mode; turn your palm away and back up to start it again. Tuning: `IDLE_END_MS`, `IDLE_ROLL_DEG`, `IDLE_HEIGHT_CM` in the watch `MainActivity.kt`.
+- While lift mode is on, flicks, twists, swipes and other poses are ignored. Turning on roller mode ends lift mode.
 - **How height is measured (gyroscope + accelerometer fused):**
   1. *Tilt:* a complementary filter. The gyroscope turns a running "gravity direction" estimate (fast, smooth), and the accelerometer slowly corrects it whenever it reads ~1 g (so it never drifts).
   2. *Elbow pivot:* wrist height = forearm length (30 cm, `FOREARM_LENGTH_M`) × sin(forearm angle).
   3. *Extra up/down movement* (e.g. lifting from the shoulder without tilting the forearm): accelerometer minus gravity, along "up", integrated during each movement. Speed resets to zero whenever the hand holds still, so drift can't build up. Only the part not already explained by the elbow pivot is added.
   In simulation at 50 Hz this tracked elbow lifts to <0.5 cm, straight lifts to ~1.5 cm (on 15 cm), and stayed flat while holding still. Straight-line movement gets noisier if the accelerometer is noisier than expected. If it wanders, set `USE_TRANSLATION = false` to use the forearm angle only.
-- Sent on `/dimmer` with `channel: "lift"`; the phone shows it as a second bar. Tuning is in `wear/.../LiftDimmer.kt` (`FULL_RANGE_CM`, `DIRECTION`, `FOREARM_LENGTH_M`, `USE_TRANSLATION`, `EXIT_ROLL_DEG`).
+- Sent on `/levels` with `channel: "lift"`; the phone shows it as a second bar. Tuning is in `wear/.../LiftDimmer.kt` (`FULL_RANGE_CM`, `DIRECTION`, `FOREARM_LENGTH_M`, `USE_TRANSLATION`, `EXIT_ROLL_DEG`).
 
 ## LIFX bulb selection (circles)
 
@@ -78,6 +98,27 @@ The phone controls LIFX bulbs through the LIFX cloud API.
 - **Release** (the selected bulb goes back to normal): shake to close the watch app, **30 s** with no circles, or the **Release** button on the phone.
 - The watch shows the selected bulb (e.g. "💡 Desk lamp (2/4)"). The phone has **◀ Prev / Next ▶ / Release / Refresh** buttons for testing without gestures.
 - Each step uses 3 LIFX requests (restore, read, set green); the limit is 120 per minute. Saved bulb states are stored on the phone, so a bulb can't get stuck green if Android closes the app; anything left over is restored on the next action or app start.
+
+### Selecting all bulbs
+
+**Double twist palm-down** (`DOUBLE_TWIST_PALM_DOWN`) selects every online bulb at once. They all turn green at their own brightness, and the watch shows "All lights (N)". From there, the modes, roll and lift below set **every** bulb to the same color, warmth or brightness. Warmth is limited to the range every bulb supports. Color mode needs all bulbs to support color. Circling goes back to selecting single bulbs, and release or auto-release works the same as for one bulb.
+
+### Adjusting the selected bulb
+
+While a bulb is selected (green):
+
+| Gesture | Effect |
+|---|---|
+| **Double flick up** | **Color mode** |
+| **Double flick down** | **White mode** |
+| **Arm raised + wrist roll** | Color mode: **hue**, endless. 150° of roll = once around the color wheel, and it keeps wrapping. White mode: **warmth**, about 150° from warmest to coolest, stopping at the bulb's limits. |
+| **Palm-up lift** | **Brightness** in either mode (about 30 cm = 0→100%) |
+
+- Before you double-flick, roll and lift work in whatever mode the bulb was already in (color if it had color, otherwise white).
+- The first change ends the green highlight. From then on the bulb **keeps its new look** when you circle to another bulb or it auto-releases. Bulbs you only passed over (still green) are restored.
+- Gestures keep the 30 s auto-release from firing while you're adjusting.
+- Live changes go over **local Wi-Fi** (LIFX LAN protocol, UDP 56700, up to ~20 updates/s). The phone must be on the same Wi-Fi as the bulbs. If a bulb can't be reached locally (e.g. a network that blocks device-to-device traffic), the app falls back to the cloud API at ~1.6 updates/s. The phone card shows `via LAN` or `via cloud`. **Refresh** reports how many bulbs answered on local Wi-Fi.
+- Tuning is at the top of `mobile/.../BulbSelector.kt`: `HUE_ROLL_DEG_PER_TURN`, `KELVIN_ROLL_FULL_RANGE_DEG`, `LIFT_FULL_RANGE_CM`, `HUE_DIRECTION`, `KELVIN_DIRECTION`.
 
 ## Recording mode (training data)
 

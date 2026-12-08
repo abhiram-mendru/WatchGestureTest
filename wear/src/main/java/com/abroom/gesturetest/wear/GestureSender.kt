@@ -13,7 +13,7 @@ class GestureSender(context: Context) {
 
     companion object {
         const val GESTURE_PATH = "/gesture"
-        const val DIMMER_PATH = "/dimmer"
+        const val LEVEL_PATH = "/levels"
         private const val TAG = "GestureSender"
         private const val NODE_CACHE_MS = 10_000L
     }
@@ -49,16 +49,25 @@ class GestureSender(context: Context) {
             .put("unit", result.unit),
     )
 
-    /** Poses and mode changes (POSE_PALM_UP, DIMMER_ON, ...). */
+    /** Poses and mode changes (POSE_PALM_UP, ROLLER_ON, ...). */
     suspend fun sendEvent(name: String, kind: String): Boolean = sendJson(
         GESTURE_PATH,
         JSONObject().put("gesture", name).put("kind", kind),
     )
 
-    /** Level 0-100, streamed while it changes. channel = "dimmer" (wrist roll/bezel) or "lift". */
-    suspend fun sendDimmer(level: Int, source: String, channel: String = "dimmer"): Boolean = sendJson(
-        DIMMER_PATH,
-        JSONObject().put("level", level).put("source", source).put("channel", channel),
+    /** Level 0-100, streamed while it changes. channel = "roller" (wrist roll/bezel) or "lift". */
+    suspend fun sendLevel(
+        level: Int,
+        source: String,
+        channel: String = "roller",
+        rollDeg: Float? = null,     // roller: total wrist roll since roller mode started (unbounded)
+        heightCm: Float? = null,    // lift: hand height change since lift mode started
+    ): Boolean = sendJson(
+        LEVEL_PATH,
+        JSONObject().put("level", level).put("source", source).put("channel", channel).apply {
+            rollDeg?.let { put("rollDeg", it.toDouble()) }
+            heightCm?.let { put("heightCm", it.toDouble()) }
+        },
     )
 
     /** @return true if the message was handed to at least one connected device. */

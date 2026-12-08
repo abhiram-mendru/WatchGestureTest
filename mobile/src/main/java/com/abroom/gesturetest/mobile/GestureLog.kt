@@ -12,10 +12,10 @@ data class GestureEntry(
     val approxLatencyMs: Long?,
 )
 
-data class DimmerState(
+data class LevelState(
     val level: Int? = null,      // null until the watch sends its first level
     val source: String = "",
-    val active: Boolean = false, // true while dimmer mode (tilt) is on
+    val active: Boolean = false, // true while roller / lift mode is on
     val updatedAt: Long = 0L,
 )
 
@@ -26,24 +26,25 @@ object GestureLog {
     private val _entries = MutableStateFlow<List<GestureEntry>>(emptyList())
     val entries: StateFlow<List<GestureEntry>> = _entries.asStateFlow()
 
-    private val _dimmer = MutableStateFlow(DimmerState())
-    val dimmer: StateFlow<DimmerState> = _dimmer.asStateFlow()
+    /** Level set by wrist roll with the arm raised (roller mode) or the bezel. */
+    private val _roller = MutableStateFlow(LevelState())
+    val roller: StateFlow<LevelState> = _roller.asStateFlow()
 
     /** Second level, set by raising/lowering the hand with the palm up. */
-    private val _lift = MutableStateFlow(DimmerState())
-    val lift: StateFlow<DimmerState> = _lift.asStateFlow()
+    private val _lift = MutableStateFlow(LevelState())
+    val lift: StateFlow<LevelState> = _lift.asStateFlow()
 
-    private fun flowFor(channel: String) = if (channel == "lift") _lift else _dimmer
+    private fun flowFor(channel: String) = if (channel == "lift") _lift else _roller
 
     fun add(entry: GestureEntry) {
         _entries.update { (listOf(entry) + it).take(MAX_ENTRIES) }
     }
 
-    fun setDimmerLevel(level: Int, source: String, at: Long, channel: String = "dimmer") {
+    fun setLevel(level: Int, source: String, at: Long, channel: String = "roller") {
         flowFor(channel).update { it.copy(level = level, source = source, updatedAt = at) }
     }
 
-    fun setDimmerActive(active: Boolean, channel: String = "dimmer") {
+    fun setModeActive(active: Boolean, channel: String = "roller") {
         flowFor(channel).update { it.copy(active = active) }
     }
 

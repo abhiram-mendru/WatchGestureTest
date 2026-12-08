@@ -8,17 +8,20 @@ import java.util.Locale
 
 /**
  * Receives messages from the watch, logs them, and drives the LIFX bulb selection:
- *   CIRCLE_CW = next bulb, CIRCLE_CCW = previous bulb, SHAKE (watch app closing) = release.
+ *   CIRCLE_CW = next bulb, CIRCLE_CCW = previous bulb, DOUBLE_TWIST_PALM_DOWN = all bulbs,
+ *   SHAKE (watch app closing) = release,
+ *   DOUBLE_FLICK_UP / DOWN = color / white mode, arm-raised roll = hue or warmth,
+ *   palm-up lift = brightness (see BulbSelector).
  *
- *  /gesture : motion gestures, poses, and mode changes (DIMMER_ON / DIMMER_OFF)
- *  /dimmer  : 0-100 levels streamed while they change; channel "dimmer" (wrist roll/bezel) or "lift"
+ *  /gesture : motion gestures, poses, and mode changes (ROLLER_ON / ROLLER_OFF, LIFT_ON / LIFT_OFF)
+ *  /levels  : 0-100 levels streamed while they change; channel "roller" (wrist roll/bezel) or "lift"
  */
 class GestureListenerService : WearableListenerService() {
 
     companion object {
         private const val TAG = "GestureTest"
         private const val GESTURE_PATH = "/gesture"
-        private const val DIMMER_PATH = "/dimmer"
+        private const val LEVEL_PATH = "/levels"
     }
 
     override fun onMessageReceived(messageEvent: MessageEvent) {
@@ -32,12 +35,18 @@ class GestureListenerService : WearableListenerService() {
         }
 
         when (messageEvent.path) {
-            DIMMER_PATH -> {
+            LEVEL_PATH -> {
                 val level = json.optInt("level", -1)
+                val channel = json.optString("channel", "roller")
                 if (level >= 0) {
-                    GestureLog.setDimmerLevel(
-                        level, json.optString("source", "?"), now, json.optString("channel", "dimmer"),
-                    )
+                    GestureLog.setLevel(level, json.optString("source", "?"), now, channel)
+                }
+                // Unbounded gesture amounts for the selected LIFX bulb.
+                if (channel == "roller" && json.has("rollDeg")) {
+                    BulbSelector.onRoll(applicationContext, json.getDouble("rollDeg"))
+                }
+                if (channel == "lift" && json.has("heightCm")) {
+                    BulbSelector.onLift(applicationContext, json.getDouble("heightCm"))
                 }
             }
             GESTURE_PATH -> handleGesture(json, now)
@@ -52,10 +61,14 @@ class GestureListenerService : WearableListenerService() {
             "CIRCLE_CW" -> BulbSelector.next(applicationContext)
             "CIRCLE_CCW" -> BulbSelector.previous(applicationContext)
             "SHAKE" -> BulbSelector.release(applicationContext, "Released (watch app closed)")
-            "DIMMER_ON" -> GestureLog.setDimmerActive(true)
-            "DIMMER_OFF" -> GestureLog.setDimmerActive(false)
-            "LIFT_ON" -> GestureLog.setDimmerActive(true, channel = "lift")
-            "LIFT_OFF" -> GestureLog.setDimmerActive(false, channel = "lift")
+            "DOUBLE_TWIST_PALM_DOWN" -> BulbSelector.selectAll(applicationContext)
+            "DOUBLE_FLICK_UP" -> BulbSelector.setMode(applicationContext, BulbMode.COLOR)
+            "DOUBLE_FLICK_DOWN" -> BulbSelector.setMode(applicationContext, BulbMode.WHITE)
+            "ROLLER_ON" -> { GestureLog.setModeActive(true); BulbSelector.resetRollAnchor() }
+            "ROLLER_OFF" -> { GestureLog.setModeActive(false); BulbSelector.resetRollAnchor() }
+            "LIFT_ON" -> { GestureLog.setModeActive(true, channel = "lift"); BulbSelector.resetLiftAnchor() }
+            "MODE_AUTO_END" -> BulbSelector.flash(applicationContext)
+            "LIFT_OFF" -> { GestureLog.setModeActive(false, channel = "lift"); BulbSelector.resetLiftAnchor() }
         }
 
         val details = when (kind) {

@@ -18,7 +18,7 @@
             </intent-filter>
         </activity>
 
-        <!-- Woken by Google Play services whenever the watch sends a message on /gesture or /dimmer. -->
+        <!-- Woken by Google Play services whenever the watch sends a message on /gesture or /levels. -->
         <service
             android:name=".GestureListenerService"
             android:exported="true">
@@ -30,7 +30,7 @@
                     android:scheme="wear" />
                 <data
                     android:host="*"
-                    android:pathPrefix="/dimmer"
+                    android:pathPrefix="/levels"
                     android:scheme="wear" />
             </intent-filter>
         </service>

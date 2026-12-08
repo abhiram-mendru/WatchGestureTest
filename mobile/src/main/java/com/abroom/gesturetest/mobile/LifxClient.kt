@@ -19,6 +19,9 @@ data class LifxLight(
     val hue: Double,          // 0 - 360
     val saturation: Double,   // 0.0 - 1.0
     val kelvin: Int,
+    val hasColor: Boolean = true,
+    val minKelvin: Int = 2500,
+    val maxKelvin: Int = 9000,
 )
 
 class LifxException(val code: Int, message: String) : Exception(message)
@@ -41,6 +44,7 @@ class LifxClient(private val token: String) {
         return (0 until arr.length()).map { i ->
             val o = arr.getJSONObject(i)
             val color = o.optJSONObject("color") ?: JSONObject()
+            val caps = o.optJSONObject("product")?.optJSONObject("capabilities") ?: JSONObject()
             LifxLight(
                 id = o.getString("id"),
                 label = o.optString("label", o.getString("id")),
@@ -51,6 +55,9 @@ class LifxClient(private val token: String) {
                 hue = color.optDouble("hue", 0.0),
                 saturation = color.optDouble("saturation", 0.0),
                 kelvin = color.optInt("kelvin", 3500),
+                hasColor = caps.optBoolean("has_color", true),
+                minKelvin = caps.optInt("min_kelvin", 2500),
+                maxKelvin = caps.optInt("max_kelvin", 9000),
             )
         }
     }

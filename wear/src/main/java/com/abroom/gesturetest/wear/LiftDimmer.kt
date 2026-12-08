@@ -20,7 +20,8 @@ import kotlin.math.sqrt
  *     the part NOT already explained by the elbow pivot is added.
  *
  * It's relative: wherever your hand is when lift mode starts = the current level.
- * FULL_RANGE_CM of height change covers 0 -> 100.
+ * FULL_RANGE_CM of height change covers 0 -> 100. Moving past 0 or 100 is forgotten: the
+ * reference point moves with the hand, so reversing direction changes the level right away.
  *
  * Lift mode ends when you turn your palm away from facing up (more than EXIT_ROLL_DEG for
  * EXIT_HOLD_NS). Raising or lowering the hand alone never ends it.
@@ -95,6 +96,7 @@ class LiftDimmer(
     private var moveAcc = MOVE_ACC
 
     private var baseHeight = Float.NaN
+    private var levelAnchorHeight = Float.NaN   // hand height that maps to baseLevel
     private var baseLevel = level
     private var awaySinceNs = -1L
 
@@ -211,11 +213,16 @@ class LiftDimmer(
 
         if (baseHeight.isNaN()) {
             baseHeight = height
+            levelAnchorHeight = height
             return
         }
-        heightChangeCm = (height - baseHeight) * 100f
-        val target = (baseLevel + DIRECTION * heightChangeCm * 100f / FULL_RANGE_CM)
-            .roundToInt().coerceIn(0, 100)
+        heightChangeCm = (height - baseHeight) * 100f   // since lift mode started (sent to the phone)
+        val raw = baseLevel + DIRECTION * (height - levelAnchorHeight) * 100f * 100f / FULL_RANGE_CM
+        val target = raw.roundToInt().coerceIn(0, 100)
+        if (raw > 100f || raw < 0f) {   // past a limit: drop the overshoot
+            baseLevel = target
+            levelAnchorHeight = height
+        }
         if (target != level) {
             level = target
             onLevelChanged(level)

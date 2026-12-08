@@ -58,7 +58,7 @@ private val timeFormat = SimpleDateFormat("HH:mm:ss.SSS", Locale.US)
 @Composable
 private fun GestureLogScreen() {
     val entries by GestureLog.entries.collectAsState()
-    val dimmer by GestureLog.dimmer.collectAsState()
+    val roller by GestureLog.roller.collectAsState()
     val lift by GestureLog.lift.collectAsState()
     val selection by BulbSelector.state.collectAsState()
     val context = LocalContext.current
@@ -71,7 +71,7 @@ private fun GestureLogScreen() {
     ) {
         Text("Watch gestures", style = MaterialTheme.typography.headlineSmall)
         Text(
-            "Open Gesture Test on your watch. Gestures, poses, and the dimmer level show up here. Nothing else happens yet.",
+            "Open Gesture Test on your watch. Gestures, poses, and the roller and lift levels show up here. Nothing else happens yet.",
             style = MaterialTheme.typography.bodyMedium,
         )
         Spacer(Modifier.height(12.dp))
@@ -84,9 +84,9 @@ private fun GestureLogScreen() {
             onRefresh = { BulbSelector.refresh(context) },
         )
         Spacer(Modifier.height(8.dp))
-        DimmerCard(dimmer, title = "Dimmer", modeName = "tilt mode")
+        LevelCard(roller, title = "Roller", modeName = "roller mode")
         Spacer(Modifier.height(8.dp))
-        DimmerCard(lift, title = "Lift", modeName = "palm-up mode")
+        LevelCard(lift, title = "Lift", modeName = "palm-up mode")
         Spacer(Modifier.height(12.dp))
 
         Row(
@@ -128,7 +128,7 @@ private fun SelectorCard(
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = sel.selected?.let { "Bulb: ${it.label}" } ?: "Bulb: none",
+                    text = sel.focus?.let { "Bulb: ${it.label}" } ?: "Bulb: none",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
@@ -136,6 +136,15 @@ private fun SelectorCard(
                     text = if (sel.selected != null) "${sel.index + 1} of ${sel.lights.size}"
                            else "${sel.lights.size} online",
                     style = MaterialTheme.typography.labelMedium,
+                )
+            }
+            sel.focus?.let { f ->
+                val values = if (f.mode == BulbMode.COLOR) "hue ${f.hue.toInt()}°" else "${f.kelvin} K"
+                Text(
+                    text = "${f.mode.name.lowercase()} mode · $values · ${(f.brightness * 100).toInt()}%" +
+                        (if (f.adjusted) "" else " · (green = selected)") +
+                        (if (sel.link.isNotEmpty()) " · via ${sel.link}" else ""),
+                    style = MaterialTheme.typography.bodyMedium,
                 )
             }
             val status = when {
@@ -150,7 +159,7 @@ private fun SelectorCard(
             if (sel.lights.isNotEmpty()) {
                 Text(
                     text = sel.lights.joinToString("  ·  ") { l ->
-                        if (l.id == sel.selected?.id) "[${l.label}]" else l.label
+                        if (sel.focus?.ids?.contains(l.id) == true) "[${l.label}]" else l.label
                     },
                     style = MaterialTheme.typography.labelSmall,
                 )
@@ -166,7 +175,7 @@ private fun SelectorCard(
 }
 
 @Composable
-private fun DimmerCard(dimmer: DimmerState, title: String, modeName: String) {
+private fun LevelCard(level: LevelState, title: String, modeName: String) {
     Card(Modifier.fillMaxWidth()) {
         Column(Modifier.padding(12.dp)) {
             Row(
@@ -174,24 +183,24 @@ private fun DimmerCard(dimmer: DimmerState, title: String, modeName: String) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(
-                    text = dimmer.level?.let { "$title $it%" } ?: "$title —",
+                    text = level.level?.let { "$title $it%" } ?: "$title —",
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
                 )
                 Text(
-                    text = if (dimmer.active) "$modeName ON" else "$modeName off",
+                    text = if (level.active) "$modeName ON" else "$modeName off",
                     style = MaterialTheme.typography.labelMedium,
                 )
             }
             Spacer(Modifier.height(8.dp))
             LinearProgressIndicator(
-                progress = { (dimmer.level ?: 0) / 100f },
+                progress = { (level.level ?: 0) / 100f },
                 modifier = Modifier.fillMaxWidth(),
             )
-            if (dimmer.source.isNotEmpty()) {
+            if (level.source.isNotEmpty()) {
                 Spacer(Modifier.height(4.dp))
                 Text(
-                    text = "last change: ${dimmer.source} · ${timeFormat.format(Date(dimmer.updatedAt))}",
+                    text = "last change: ${level.source} · ${timeFormat.format(Date(level.updatedAt))}",
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
